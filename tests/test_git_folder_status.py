@@ -2103,6 +2103,8 @@ class TestIssuesForAllSubfolders:
         )
 
         assert "." in result
+        # reported as a non-repo folder, like one found below the basedir
+        assert result["."]["is_git"] is False
         untracked = result["."]["untracked_files"]
         assert isinstance(untracked, list)
         assert "stray_file.txt" in untracked
@@ -2231,7 +2233,7 @@ def _sequential_scan(
         if is_file(p) and p.name not in IGNORED_FILENAMES
     ]
     if loose:
-        issues["."] = {"untracked_files": shorten_list(loose)}
+        issues["."] = {"is_git": False, "untracked_files": shorten_list(loose)}
     return simplify_report(issues)
 
 
