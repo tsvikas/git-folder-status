@@ -1652,7 +1652,7 @@ def issues_for_all_subfolders(  # noqa: PLR0913
         if is_file(p) and p.name not in IGNORED_FILENAMES
     ]
     if basedir_files:
-        issues["."] = {"untracked_files": shorten_list(basedir_files)}
+        issues["."] = {"is_git": False, "untracked_files": shorten_list(basedir_files)}
     return simplify_report(issues)
 
 
