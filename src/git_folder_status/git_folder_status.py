@@ -581,10 +581,9 @@ def _remote_candidates(  # noqa: PLR0913
     Those are the remote branches named like `branch`, plus `containing`:
     other remote branches holding its commit (a branch stacked on it, or one
     pushed under another name). Each entry has the remote branch's `name`, and
-    its `ahead`/`behind` counts against the local branch when non-zero: like
-    every count in the report, they describe the remote branch, so `behind`
-    counts local commits it lacks. The
-    branch's own `upstream` is left out. With a `remotes` listing, a remote
+    the non-zero counts of the local branch against it: `local_ahead` counts
+    local commits it lacks, `local_behind` commits only it has. The branch's
+    own `upstream` is left out. With a `remotes` listing, a remote
     branch deleted on its remote is left out too (it holds nothing), and one on
     an unreachable remote is kept with `issue: remote_unreachable` and no
     counts, since it may still exist. Order: `<remote>/<branch>` on the remote
@@ -611,11 +610,11 @@ def _remote_candidates(  # noqa: PLR0913
         if state == "unreachable":
             entry["issue"] = "remote_unreachable"
         else:
-            ahead, behind = _ahead_behind(repo, ref.path, f"refs/heads/{branch}")
+            ahead, behind = _ahead_behind(repo, f"refs/heads/{branch}", ref.path)
             if ahead:
-                entry["ahead"] = ahead
+                entry["local_ahead"] = ahead
             if behind:
-                entry["behind"] = behind
+                entry["local_behind"] = behind
             distance = ahead + behind
         rank = 0 if ref.name == pushed else 1 if ref.name in exact else 2
         ranked.append((rank, distance, ref, entry))
@@ -641,9 +640,9 @@ def branch_status(  # noqa: PLR0913
     `branch_names` is `remote_branch_names(repo)`, read here when not given.
     `merged` names the remote default branches holding the branch's head (see
     `_merged_into`); those not already reported with counts (the usable
-    upstream, or a candidate) become `merged_into`, since having no `behind`
-    there says the same. `state` is the branch's `_branch_status`, when the
-    caller already has it.
+    upstream, or a candidate) become `merged_into`, since having no
+    `local_ahead` there says the same. `state` is the branch's
+    `_branch_status`, when the caller already has it.
 
     The `upstream` field discriminates mutually exclusive states; every state
     but `set` is an issue (see `_UPSTREAM_ISSUES` for how each is reported):
@@ -664,9 +663,8 @@ def branch_status(  # noqa: PLR0913
 
     `remote_branch` names the configured upstream, except for `not_set`.
     Ahead/behind counts are computed for `set` only, from the local branch's
-    view as git reports them (`_branch_record` turns them around): against a
-    default branch they would measure drift, not unpushed work. Every other
-    state carries
+    view as git reports them: against a default branch they would measure
+    drift, not unpushed work. Every other state carries
     `candidates`, the same-named remote branches plus `containing`, the remote
     branches holding its commit under another name (see `_remote_candidates`).
 
@@ -938,11 +936,11 @@ def _branch_record(status: RepoStats, *, include_all: bool) -> RepoStats:
 
     Called only for a branch that is reported (see `_branch_has_issue`), or
     for any branch under `--all`. `upstream` holds the configured upstream's
-    `name`, and either its `issue` or its non-zero `ahead`/`behind` counts,
-    which describe the upstream (`behind` counts unpushed commits); for
-    a reported branch one of those is always there. Under `--all`, a clean
-    branch gets just the name, plus the branch's `head`. `merged_into` and
-    `remote_candidates` qualify the upstream.
+    `name`, and either its `issue` or its non-zero `local_ahead`/`local_behind`
+    counts (`local_ahead` counts unpushed commits); for a reported branch one
+    of those is always there. Under `--all`, a clean branch gets just the name,
+    plus the branch's `head`. `merged_into` and `remote_candidates` qualify the
+    upstream.
     """
     upstream: RepoStats = {}
     if status.get("remote_branch"):
@@ -951,11 +949,10 @@ def _branch_record(status: RepoStats, *, include_all: bool) -> RepoStats:
     if state in _UPSTREAM_ISSUES:
         upstream["issue"] = _UPSTREAM_ISSUES[str(state)]
     else:  # set: counts are measured against the real configured upstream
-        # the status counts are the local branch's; the report's are the upstream's
-        if status.get("behind"):
-            upstream["ahead"] = status["behind"]
         if status.get("ahead"):
-            upstream["behind"] = status["ahead"]
+            upstream["local_ahead"] = status["ahead"]
+        if status.get("behind"):
+            upstream["local_behind"] = status["behind"]
     record: RepoStats = {"upstream": upstream}
     if status.get("merged_into"):
         record["merged_into"] = status["merged_into"]
@@ -1092,15 +1089,14 @@ def repo_issues_in_tags(
 def _is_branch_behind_only(record: RepoStats) -> bool:
     """Whether a branch's only divergence is being behind its upstream.
 
-    That is, the upstream is only `ahead`. For submodules such a branch is not
-    worth reporting (see below), whereas unpushed commits (the upstream is
-    `behind`) and any upstream problem still are.
+    For submodules such a branch is not worth reporting (see below), whereas
+    unpushed commits (`local_ahead`) and any upstream problem still are.
     """
     upstream = record.get("upstream")
     return (
         isinstance(upstream, dict)
-        and "ahead" in upstream
-        and not upstream.keys() & {"behind", "issue"}
+        and "local_behind" in upstream
+        and not upstream.keys() & {"local_ahead", "issue"}
     )
 
 

@@ -8,8 +8,14 @@ report = {
     "my-other-repo": RepoStats(
         {
             "branches": {
-                "main": {"ahead": 1},
-                "develop": {"ahead": 3, "behind": 1},
+                "main": {"upstream": {"name": "origin/main", "local_ahead": 1}},
+                "develop": {
+                    "upstream": {
+                        "name": "origin/develop",
+                        "local_ahead": 3,
+                        "local_behind": 1,
+                    }
+                },
             }
         }
     ),
