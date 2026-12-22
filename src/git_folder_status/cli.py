@@ -60,7 +60,7 @@ def git_folder_status(  # noqa: PLR0913
         include_all: show other info for repos
         slow: allow slow operations
         include_unpulled: include branches whose only issue is unpulled commits
-            (their upstream is only `ahead`)
+            (only `local_behind` their upstream)
         scan_external_worktrees: also analyze worktrees located outside the
             scanned directory
         jobs: repos to analyze at once

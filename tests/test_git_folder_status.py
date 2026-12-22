@@ -122,7 +122,7 @@ class TestFilterSubmoduleIssues:
         """Test that branches only behind remote are filtered out."""
         issues: RepoStats = {
             "branches": {
-                "main": {"upstream": {"name": "origin/main", "ahead": 5}},
+                "main": {"upstream": {"name": "origin/main", "local_behind": 5}},
             },
         }
         result = _filter_submodule_issues(issues)
@@ -133,7 +133,7 @@ class TestFilterSubmoduleIssues:
         """Test that branches with commits ahead are kept."""
         issues: RepoStats = {
             "branches": {
-                "main": {"upstream": {"name": "origin/main", "behind": 2}},
+                "main": {"upstream": {"name": "origin/main", "local_ahead": 2}},
             },
         }
         result = _filter_submodule_issues(issues)
@@ -146,7 +146,13 @@ class TestFilterSubmoduleIssues:
         """Test that branches both ahead and behind are kept."""
         issues: RepoStats = {
             "branches": {
-                "main": {"upstream": {"name": "origin/main", "behind": 2, "ahead": 3}},
+                "main": {
+                    "upstream": {
+                        "name": "origin/main",
+                        "local_ahead": 2,
+                        "local_behind": 3,
+                    }
+                },
             },
         }
         result = _filter_submodule_issues(issues)
@@ -178,8 +184,8 @@ class TestFilterSubmoduleIssues:
         """Test filtering when some branches are ahead and some only behind."""
         issues: RepoStats = {
             "branches": {
-                "main": {"upstream": {"name": "origin/main", "ahead": 4}},
-                "feature": {"upstream": {"name": "origin/feature", "behind": 1}},
+                "main": {"upstream": {"name": "origin/main", "local_behind": 4}},
+                "feature": {"upstream": {"name": "origin/feature", "local_ahead": 1}},
             },
         }
         result = _filter_submodule_issues(issues)
@@ -196,7 +202,7 @@ class TestFilterSubmoduleIssues:
             "untracked_files": ["file.txt"],
             "stash_count": 2,
             "branches": {
-                "main": {"upstream": {"name": "origin/main", "ahead": 4}},
+                "main": {"upstream": {"name": "origin/main", "local_behind": 4}},
             },
         }
         result = _filter_submodule_issues(issues)
@@ -565,12 +571,14 @@ class TestBranchStatus:
         assert result == {
             "upstream": "not_set",
             "head": "abc123",
-            "candidates": [{"name": "origin/user/feature", "ahead": 2, "behind": 1}],
+            "candidates": [
+                {"name": "origin/user/feature", "local_ahead": 2, "local_behind": 1}
+            ],
         }
         mock_repo.git.rev_list.assert_called_once_with(
             "--left-right",
             "--count",
-            "refs/remotes/origin/user/feature...refs/heads/feature",
+            "refs/heads/feature...refs/remotes/origin/user/feature",
         )
 
     def test_matching_remote_prefers_exact_name(self) -> None:
@@ -910,7 +918,7 @@ class TestUpstreamIssues:
 
         assert result["branches"] == {
             "feature": {
-                "upstream": {"name": "origin/feature", "ahead": 1},
+                "upstream": {"name": "origin/feature", "local_behind": 1},
                 "merged_into": ["origin/main"],
             }
         }
@@ -927,7 +935,7 @@ class TestUpstreamIssues:
 
         assert branches["fix"] == {
             "upstream": {"name": "origin/main", "issue": "is_default_branch"},
-            "remote_candidates": [{"name": "origin/fix", "behind": 1}],
+            "remote_candidates": [{"name": "origin/fix", "local_ahead": 1}],
         }
 
     def test_candidates_closest_first(self, tmp_path: Path) -> None:
@@ -947,7 +955,7 @@ class TestUpstreamIssues:
             "upstream": {"issue": "not_set"},
             "remote_candidates": [
                 {"name": "backup/wip"},
-                {"name": "fork/wip", "behind": 1},
+                {"name": "fork/wip", "local_ahead": 1},
             ],
         }
 
@@ -965,7 +973,7 @@ class TestUpstreamIssues:
 
         assert branches["a"] == {
             "upstream": {"issue": "not_set"},
-            "remote_candidates": [{"name": "origin/b", "ahead": 2}],
+            "remote_candidates": [{"name": "origin/b", "local_behind": 2}],
         }
 
     def test_same_name_before_other_names(self, tmp_path: Path) -> None:
@@ -982,7 +990,7 @@ class TestUpstreamIssues:
         assert branches["wip"] == {
             "upstream": {"issue": "not_set"},
             "remote_candidates": [
-                {"name": "origin/wip", "behind": 1},
+                {"name": "origin/wip", "local_ahead": 1},
                 {"name": "origin/wip-v2"},
             ],
         }
@@ -1573,7 +1581,7 @@ class TestRepoIssuesInBranches:
     def test_candidates_reported_with_their_counts(self) -> None:
         """Remote candidates keep their own counts, apart from the upstream's."""
         candidates: list[RepoStats] = [
-            {"name": "origin/feature", "behind": 2},
+            {"name": "origin/feature", "local_ahead": 2},
             {"name": "fork/feature"},
         ]
         result = self._report(
@@ -1638,7 +1646,7 @@ class TestRepoIssuesInBranches:
             }
         )
         assert result["branches"] == {
-            "feature": {"upstream": {"name": "origin/feature", "behind": 2}}
+            "feature": {"upstream": {"name": "origin/feature", "local_ahead": 2}}
         }
 
     def test_include_unpulled_true_includes_behind_only(self) -> None:
@@ -1655,7 +1663,7 @@ class TestRepoIssuesInBranches:
             ScanOptions(include_unpulled=True),
         )
         assert result["branches"] == {
-            "main": {"upstream": {"name": "origin/main", "ahead": 5}}
+            "main": {"upstream": {"name": "origin/main", "local_behind": 5}}
         }
 
     def test_include_all_branches(self) -> None:
@@ -1701,7 +1709,7 @@ class TestRepoIssuesInBranches:
         )
         assert result["branches"] == {
             "feature": {
-                "upstream": {"name": "origin/feature", "behind": 2},
+                "upstream": {"name": "origin/feature", "local_ahead": 2},
                 "worktree": "/repo/feature-wt",
             }
         }
@@ -2848,7 +2856,7 @@ class TestSimplifyReport:
                 "branches": {
                     "a": {"upstream": {"issue": "not_set"}},
                     "b": {"upstream": {"issue": "not_set"}, "worktree": "wt"},
-                    "c": {"upstream": {"name": "origin/c", "behind": 2}},
+                    "c": {"upstream": {"name": "origin/c", "local_ahead": 2}},
                 }
             }
         }
@@ -2858,7 +2866,7 @@ class TestSimplifyReport:
                 "branches_without_remote": ["a"],
                 "branches": {
                     "b": {"upstream": {"issue": "not_set"}, "worktree": "wt"},
-                    "c": {"upstream": {"name": "origin/c", "behind": 2}},
+                    "c": {"upstream": {"name": "origin/c", "local_ahead": 2}},
                 },
             }
         }
@@ -2882,7 +2890,9 @@ class TestSimplifyReport:
     def test_no_bare_branches_is_a_noop(self) -> None:
         """Without a bare record, the entry is returned unchanged."""
         issues: dict[str, RepoStats] = {
-            "repo": {"branches": {"a": {"upstream": {"name": "origin/a", "behind": 1}}}}
+            "repo": {
+                "branches": {"a": {"upstream": {"name": "origin/a", "local_ahead": 1}}}
+            }
         }
 
         assert simplify_report(issues) == issues
